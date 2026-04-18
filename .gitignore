@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.venv/
+
+# 環境變數與金鑰
+.env
+.env.*
+*.key
+*.pem
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# 測試輸出
+output_test/
+output/
+*.log
+
+# Gradio 暫存
+gradio_cached_examples/
+flagged/
