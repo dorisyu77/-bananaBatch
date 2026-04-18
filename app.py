@@ -105,7 +105,8 @@ def generate(
             f"輸出：{out_path}\n"
             f"壓縮後大小：{size_kb:.1f} KB（webp quality={webp_quality}）"
         )
-        return result_img, str(out_path), status, final_prompt
+        # 傳檔案路徑給 result_image 才能讓預覽圖的下載按鈕沿用原檔名
+        return str(out_path), str(out_path), status, final_prompt
 
     except Exception as e:
         return (
