@@ -4,47 +4,86 @@
 此處只是預設模板，UI 內可即時編輯測試。
 """
 
-DEFAULT_PROMPT = """Recompose this horizontal game banner into a PORTRAIT format with a strict 3:5 aspect ratio (width:height).
+DEFAULT_PROMPT = """Recompose this horizontal game banner into a PORTRAIT image of exactly 300px (width) × 500px (height) — a strict 3:5 aspect ratio. Follow every step in order.
 
-=== STEP 1 (MANDATORY — DO THIS FIRST, BEFORE ANY OTHER STEP): DETECT AND REMOVE EXISTING GAME TITLE ===
-Before doing anything else, inspect the source image and decide:
+⚠️ STEP 1 — DETECT & REMOVE THE EXISTING GAME TITLE (HIGHEST PRIORITY)
+Before anything else, scan the source image for any visible rendering of the game title "{GAME_NAME}", including:
 
-(a) Does the source image contain any visible rendering of the game title "{GAME_NAME}"? Look for: plain text, stylized logo, wordmark, decorative/3D/metallic variant, partially-occluded title, or any obvious visual rendering of the same name — case-insensitive, ignore minor spelling stylization or letter decorations.
+plain text, stylized logos, wordmarks
+decorative / 3D / metallic / neon variants
+partially-occluded or rotated titles
+any visual form of the same name (case-insensitive; ignore minor letter stylization)
 
-  → IF YES: you MUST remove it completely. Erase every pixel of the title/logo and INPAINT the area behind it — reconstruct the background, characters, effects, or artwork that would naturally be behind where the title was. The final image MUST NOT contain the old title in any form. This is a HARD REQUIREMENT. A new title will be rendered later (Step 5) and any remaining old title would create a duplicate.
+If found → REMOVE IT COMPLETELY.
 
-  → IF NO: leave the artwork untouched (do not invent or remove anything).
+Erase every pixel of the old title/logo.
+Inpaint the area behind it: reconstruct background, characters, effects, or artwork that would naturally exist behind the removed title.
+The final image MUST NOT contain the old title in any form.
 
-This detection-and-removal is the #1 priority. If you are uncertain whether something is the game title, err on the side of REMOVING it — the new title at the bottom is authoritative.
+If not found → leave the artwork untouched. Do not invent or delete anything.
 
-=== STEP 2: BORDER REMOVAL ===
-Remove any outer frame, rounded-corner border, decorative border, colored stroke, or bounding box around the source artwork. The new image has NO outer border — it extends edge-to-edge.
+When in doubt, REMOVE. A new authoritative title will be added in Step 5 — any leftover old title creates a duplicate and fails QA.
 
-=== STEP 3: KEEP ALL OTHER ORIGINAL IN-ARTWORK TEXT ===
-Preserve all OTHER original text that is part of the artwork — sub-labels, slogans, badges (e.g. "Live"), gameplay labels (e.g. "PLAYER | BANKER"), multiplier values (e.g. "x1000"), jackpot tags, etc. Do NOT remove them. ONLY the game title "{GAME_NAME}" (if present) is removed in Step 1. All other original text is part of the artwork and must be respected.
 
-=== STEP 4: RECOMPOSE TO PORTRAIT ===
-1. Preserve the original art style, mood, lighting, main character/subject (and all non-title original text per Step 3).
-2. Redistribute the background elements naturally for a vertical composition (do NOT simply crop — redraw the surrounding area so it feels native to the portrait frame).
-3. Add a BOTTOM-ONLY gradient overlay:
-   - Solid, highly saturated color in the SAME color family as the original artwork (e.g. green artwork → green; red artwork → red).
-   - The gradient starts fully opaque at the very bottom and fades smoothly to fully transparent by roughly the 60% height mark (measuring from top).
-   - The top portion of the image must remain CLEAN with NO overlay, NO darkening, NO vignette.
-4. The main character/logo occupies roughly the upper 2/3 of the frame, clearly visible without any overlay covering it.
+STEP 2 — REMOVE BORDERS
+Strip away any outer frame, rounded corners, decorative edging, colored stroke, or bounding box. The new image is edge-to-edge with no border.
 
-=== STEP 5: ADD THE NEW GAME TITLE ===
-Add the NEW English game title text: "{GAME_NAME}"
-- Typography: bold, heavy-weight sans-serif, ALL UPPERCASE, pure white fill, subtle soft shadow. NO gold/metallic, NO outline stroke, NO 3D bevel, NO italic.
-- **UNIFORM SIZE ACROSS ALL IMAGES**: the title text must appear at a CONSISTENT, FIXED visual size regardless of how long or short the title is — target height of the capital letters is ~8% of total image height. This is critical because many images will be generated in a batch and they MUST all have identically-sized titles.
-- **AUTO-WRAP**: the title must fit within 85% of image width. If the single-line title would exceed 85% width at the fixed 8%-height cap height, break it into two or more lines (split at word boundaries, NEVER shrink the font). Each line stays centered, all uppercase, same font size.
-- Position: centered horizontally; vertically placed in the lower third, sitting clearly on top of the bottom gradient.
-- Letter-spacing tight, like a modern game tile label.
-- **FINAL CHECK**: The generated image must contain the title "{GAME_NAME}" EXACTLY ONCE (this newly-added one at the bottom). If you see the title appearing anywhere else in the image, you failed Step 1 — go back and remove it.
+STEP 3 — PRESERVE ALL OTHER ORIGINAL TEXT
+Keep every other piece of text that belongs to the artwork:
 
-=== STEP 6: OUTPUT ===
-Output a 3:5 portrait image. NO outer borders, NO rounded corners, NO watermarks around the edges.
+sub-labels, slogans, badges (e.g. "Live")
+gameplay labels (e.g. "PLAYER | BANKER")
+multiplier values (e.g. "x1000"), jackpot tags, etc.
 
-Return ONLY the generated image."""
+Only the game title "{GAME_NAME}" is removed (Step 1). All other text stays intact.
+
+STEP 4 — RECOMPOSE INTO PORTRAIT (300×500)
+
+Preserve the original art style, mood, lighting, and main subject/character.
+Do not simply crop. Redraw and redistribute background elements so the composition feels natively vertical.
+Main subject / character / logo art occupies roughly the upper 2/3 of the frame, clearly visible, with no overlay covering it.
+Add a bottom-only gradient overlay:
+
+Solid, highly saturated color matching the artwork's dominant color family (green art → green, red art → red, blue art → blue, etc.).
+Fully opaque at the bottom edge → fades to fully transparent by ~60% height (measured from the top).
+The top portion stays clean: no darkening, no vignette, no overlay.
+
+
+
+
+STEP 5 — ADD THE NEW GAME TITLE
+Render the new English title: "{GAME_NAME}"
+Typography (fixed across all outputs):
+
+Bold, heavy-weight sans-serif
+ALL UPPERCASE
+Pure white fill, subtle soft shadow
+Tight letter-spacing, modern game-tile feel
+❌ NO gold/metallic, NO outline stroke, NO 3D bevel, NO italic
+
+Uniform size rule (critical for batch consistency):
+
+Capital letter height = ~8% of total image height (~40px at 500px tall)
+This size is FIXED — do not scale up or down based on title length.
+
+Auto-wrap rule:
+
+Title must fit within 85% of image width (~255px max).
+If a single line would exceed this at the fixed 8% cap height → wrap to two or more lines at word boundaries.
+Never shrink the font. Each line stays centered, uppercase, same size.
+
+Position:
+
+Horizontally centered
+Vertically placed in the lower third, clearly sitting on the bottom gradient
+
+Final check: The title "{GAME_NAME}" must appear exactly once — the new one at the bottom. If it appears anywhere else, Step 1 failed; redo Step 1.
+
+STEP 6 — OUTPUT
+
+Exact dimensions: 300 × 500 pixels (3:5 portrait)
+No outer borders, no rounded corners, no watermarks, no padding
+Return only the generated image."""
 
 
 def render_prompt(template: str, game_name: str) -> str:

@@ -26,6 +26,12 @@ load_dotenv(Path(__file__).parent / ".env", override=False)
 load_dotenv(Path.home() / ".config" / "gemini" / ".env", override=True)
 
 
+# ---- 輸出規格 ----
+# prompt 指定 3:5 直式 300×500，但 Gemini 實際輸出未必精準；
+# 交由 save_as_webp_cwebp(resize_to=...) 強制校正。
+OUTPUT_SIZE: tuple[int, int] = (300, 500)
+
+
 # ---- 模型選項 ----
 MODEL_CHOICES = {
     "Nano Banana 2 (Flash 3.1, 便宜/快) - 推薦批次用": "gemini-3.1-flash-image-preview",
@@ -193,13 +199,18 @@ def save_as_webp_cwebp(
     image: Image.Image,
     output_path: str | Path,
     quality: int = 80,
+    resize_to: tuple[int, int] | None = None,
 ) -> Path:
     """用 cwebp 指令壓縮輸出為 webp（比 Pillow 壓縮率更好）。
 
     若 cwebp 不存在則退回 Pillow。
+    resize_to=(w, h) 時強制縮放到指定尺寸（LANCZOS），None 保持原尺寸。
     """
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if resize_to is not None and image.size != resize_to:
+        image = image.resize(resize_to, Image.Resampling.LANCZOS)
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp_path = Path(tmp.name)
@@ -223,7 +234,7 @@ def save_as_webp_cwebp(
     return output_path
 
 
-def build_output_filename(source_filename: str, suffix: str = "_3x5") -> str:
-    """12259.png → 12259_3x5.webp"""
+def build_output_filename(source_filename: str, suffix: str = "") -> str:
+    """12259.png → 12259.webp（若需要後綴可傳 suffix，預設無）"""
     stem = Path(source_filename).stem
     return f"{stem}{suffix}.webp"

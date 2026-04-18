@@ -21,6 +21,7 @@ from PIL import Image
 
 from core import (
     MODEL_CHOICES,
+    OUTPUT_SIZE,
     GameMapping,
     GeminiClient,
     build_output_filename,
@@ -94,7 +95,9 @@ def generate(
         # 輸出為 webp
         out_name = build_output_filename(source_image_path)
         out_path = Path(tempfile.gettempdir()) / "banana-batch-preview" / out_name
-        save_as_webp_cwebp(result_img, out_path, quality=webp_quality)
+        save_as_webp_cwebp(
+            result_img, out_path, quality=webp_quality, resize_to=OUTPUT_SIZE
+        )
 
         size_kb = out_path.stat().st_size / 1024
         status = (
