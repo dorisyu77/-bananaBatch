@@ -30,3 +30,6 @@ output/
 # Gradio 暫存
 gradio_cached_examples/
 flagged/
+
+# prompt 純文字備份（與 prompts.py DEFAULT_PROMPT 重複）
+prompt.text
