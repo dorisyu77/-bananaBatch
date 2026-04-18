@@ -2,6 +2,8 @@
 
 使用 {GAME_NAME} 佔位符，由 core.render_prompt 填入。
 此處只是預設模板，UI 內可即時編輯測試。
+
+尺寸敘述（300×500 等）與 core.OUTPUT_SIZE 須保持一致。
 """
 
 DEFAULT_PROMPT = """Recompose this horizontal game banner into a PORTRAIT image of exactly 300px (width) × 500px (height) — a strict 3:5 aspect ratio. Follow every step in order.

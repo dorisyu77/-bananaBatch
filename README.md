@@ -32,7 +32,7 @@ bananaBatch/
 | `GeminiClient` | core.py:97 | Gemini API 包裝，只有 `generate_image(src, prompt, model)` |
 | `SafetyBlockedError` | core.py:93 | 被安全過濾擋下的例外（批次可 catch 跳過） |
 | `save_as_webp_cwebp` | core.py:192 | 輸出 webp，優先用系統 `cwebp`，沒有退回 Pillow |
-| `build_output_filename` | core.py:226 | `12259.png` → `12259_3x5.webp` |
+| `build_output_filename` | core.py:226 | `12259.png` → `12259.webp` |
 | `DEFAULT_PROMPT` | prompts.py:7 | 6 步驟 prompt 模板，內含 `{GAME_NAME}` 佔位符 |
 | `render_prompt` | prompts.py:50 | 把 `{GAME_NAME}` 替換成實際遊戲名 |
 
@@ -56,7 +56,7 @@ bananaBatch/
                 ├─ 先存 PNG 暫存
                 ├─ subprocess cwebp -q N -m 6
                 └─ FileNotFoundError → Pillow 退回
-⑥ 檔名        build_output_filename(src)       → <stem>_3x5.webp
+⑥ 檔名        build_output_filename(src)       → <stem>.webp
 ```
 
 ### 關鍵設計決策

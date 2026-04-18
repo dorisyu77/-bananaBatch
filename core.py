@@ -26,9 +26,8 @@ load_dotenv(Path(__file__).parent / ".env", override=False)
 load_dotenv(Path.home() / ".config" / "gemini" / ".env", override=True)
 
 
-# ---- 輸出規格 ----
-# prompt 指定 3:5 直式 300×500，但 Gemini 實際輸出未必精準；
-# 交由 save_as_webp_cwebp(resize_to=...) 強制校正。
+# Gemini 實際輸出尺寸未必精準，最終由 save_as_webp_cwebp 強制校正。
+# 若調整此值，也需同步 prompts.py DEFAULT_PROMPT 中的尺寸敘述。
 OUTPUT_SIZE: tuple[int, int] = (300, 500)
 
 
@@ -234,7 +233,6 @@ def save_as_webp_cwebp(
     return output_path
 
 
-def build_output_filename(source_filename: str, suffix: str = "") -> str:
-    """12259.png → 12259.webp（若需要後綴可傳 suffix，預設無）"""
-    stem = Path(source_filename).stem
-    return f"{stem}{suffix}.webp"
+def build_output_filename(source_filename: str) -> str:
+    """12259.png → 12259.webp"""
+    return f"{Path(source_filename).stem}.webp"
