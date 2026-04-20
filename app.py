@@ -24,7 +24,9 @@ from core import (
     OUTPUT_SIZE,
     GameMapping,
     GeminiClient,
+    SafetyBlockedError,
     build_output_filename,
+    estimate_cost_usd,
     save_as_webp_cwebp,
 )
 from prompts import DEFAULT_PROMPT, render_prompt
@@ -70,6 +72,28 @@ def get_client() -> GeminiClient:
     return _client
 
 
+def _format_cost_md(model_id: str, usage, *, failed: bool = False) -> str:
+    """把 usage_metadata 組成顯示用 markdown。usage 為 None 時回提示字串。"""
+    if usage is None:
+        if failed:
+            return "⚠️ 本次失敗且無 usage 資料（例如 timeout）；伺服器端可能已完成並計費，無法估算。"
+        return ""
+
+    prompt_tokens = getattr(usage, "prompt_token_count", 0) or 0
+    candidates_tokens = getattr(usage, "candidates_token_count", 0) or 0
+    total_tokens = getattr(usage, "total_token_count", prompt_tokens + candidates_tokens) or 0
+    cost = estimate_cost_usd(model_id, usage)
+
+    cost_line = f"${cost:.6f} USD" if cost is not None else "（未知模型，無法估算）"
+    header = "⚠️ 本次失敗但可能已計 input token：" if failed else "💰 本次費用估算："
+    return (
+        f"{header} **{cost_line}**\n\n"
+        f"- 模型：`{model_id}`\n"
+        f"- Input tokens: {prompt_tokens}  Output tokens: {candidates_tokens}  Total: {total_tokens}\n"
+        + ("\n官方 pricing 頁面未明說失敗是否計費，此為依實務慣例的估算。" if failed else "")
+    )
+
+
 def generate(
     source_image_path: str | None,
     game_name: str,
@@ -77,26 +101,27 @@ def generate(
     model_label: str,
     webp_quality: int,
 ):
-    """單張生成。回傳 (預覽圖, 下載檔案路徑, 狀態訊息, 最終 prompt)。"""
+    """單張生成。回傳 (預覽圖, 下載檔案路徑, 狀態訊息, 最終 prompt, 費用摘要)。"""
     if source_image_path is None:
-        return None, None, "❌ 請先上傳來源圖", ""
+        return None, None, "❌ 請先上傳來源圖", "", ""
 
     if not game_name.strip():
-        return None, None, "❌ 遊戲名為空（可從對照表自動填，或手動輸入）", ""
+        return None, None, "❌ 遊戲名為空（可從對照表自動填，或手動輸入）", "", ""
+
+    model_id = MODEL_CHOICES[model_label]
 
     try:
         source_img = Image.open(source_image_path)
         final_prompt = render_prompt(prompt_template, game_name.strip())
-        model_id = MODEL_CHOICES[model_label]
 
         client = get_client()
-        result_img = client.generate_image(source_img, final_prompt, model=model_id)
+        result = client.generate_image(source_img, final_prompt, model=model_id)
 
         # 輸出為 webp
         out_name = build_output_filename(source_image_path)
         out_path = Path(tempfile.gettempdir()) / "banana-batch-preview" / out_name
         save_as_webp_cwebp(
-            result_img, out_path, quality=webp_quality, resize_to=OUTPUT_SIZE
+            result.image, out_path, quality=webp_quality, resize_to=OUTPUT_SIZE
         )
 
         size_kb = out_path.stat().st_size / 1024
@@ -105,15 +130,28 @@ def generate(
             f"輸出：{out_path}\n"
             f"壓縮後大小：{size_kb:.1f} KB（webp quality={webp_quality}）"
         )
+        cost_md = _format_cost_md(model_id, result.usage)
         # 傳檔案路徑給 result_image 才能讓預覽圖的下載按鈕沿用原檔名
-        return str(out_path), str(out_path), status, final_prompt
+        return str(out_path), str(out_path), status, final_prompt, cost_md
+
+    except SafetyBlockedError as e:
+        # 安全過濾或回應解析失敗：usage 可能存在 → 仍顯示 token 與警告
+        return (
+            None,
+            None,
+            f"❌ 失敗：{e}",
+            "",
+            _format_cost_md(model_id, getattr(e, "usage", None), failed=True),
+        )
 
     except Exception as e:
+        # Timeout、網路錯誤等：無 response 可讀
         return (
             None,
             None,
             f"❌ 失敗：{e}\n\n{traceback.format_exc()}",
             "",
+            _format_cost_md(model_id, None, failed=True),
         )
 
 
@@ -165,6 +203,7 @@ with gr.Blocks(title="Banana Batch - 橫幅轉直式（Phase 1：單張測試）
             final_prompt = gr.Textbox(label="實際送出的 Prompt", lines=6, interactive=False)
             download = gr.File(label="下載 webp")
             status = gr.Markdown()
+            cost_summary = gr.Markdown()
 
     # 互動綁定
     mapping_file.change(load_mapping, inputs=mapping_file, outputs=mapping_status)
@@ -172,7 +211,7 @@ with gr.Blocks(title="Banana Batch - 橫幅轉直式（Phase 1：單張測試）
     go.click(
         generate,
         inputs=[source, game_name, prompt_box, model_label, webp_quality],
-        outputs=[result_image, download, status, final_prompt],
+        outputs=[result_image, download, status, final_prompt, cost_summary],
     )
 
 

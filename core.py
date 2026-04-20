@@ -39,6 +39,36 @@ MODEL_CHOICES = {
 }
 
 
+# Standard tier 公告價（USD per 1M tokens），資料來源：
+# https://ai.google.dev/gemini-api/docs/pricing（2026-04-20 查）
+MODEL_PRICING: dict[str, dict[str, float]] = {
+    "gemini-3.1-flash-image-preview": {"input": 0.50, "output": 60.00},
+    "gemini-3-pro-image-preview":     {"input": 2.00, "output": 120.00},
+    "gemini-2.5-flash-image":          {"input": 0.30, "output": 30.00},
+}
+
+
+@dataclass
+class GenerationResult:
+    """generate_image() 成功時的回傳。usage 取自 response.usage_metadata。"""
+
+    image: Image.Image
+    usage: object | None
+
+
+def estimate_cost_usd(model: str, usage) -> float | None:
+    """依 MODEL_PRICING 估算單次呼叫費用（USD）。
+
+    未知模型或 usage 為 None 時回 None（呼叫端負責處理顯示）。
+    """
+    price = MODEL_PRICING.get(model)
+    if price is None or usage is None:
+        return None
+    p = getattr(usage, "prompt_token_count", 0) or 0
+    c = getattr(usage, "candidates_token_count", 0) or 0
+    return (p * price["input"] + c * price["output"]) / 1_000_000
+
+
 # ---- 對照表 ----
 @dataclass
 class GameMapping:
@@ -96,7 +126,15 @@ class GameMapping:
 
 # ---- Gemini API 呼叫 ----
 class SafetyBlockedError(RuntimeError):
-    """Gemini 安全過濾擋下的情況。批次處理時建議記錄並跳過。"""
+    """Gemini 安全過濾擋下的情況。批次處理時建議記錄並跳過。
+
+    usage 欄位攜帶 response.usage_metadata（若有），讓呼叫端能顯示
+    「失敗但可能已計 input token」的估算。
+    """
+
+    def __init__(self, message: str, usage=None):
+        super().__init__(message)
+        self.usage = usage
 
 
 class GeminiClient:
@@ -126,8 +164,8 @@ class GeminiClient:
         source_image: Image.Image,
         prompt: str,
         model: str = "gemini-3.1-flash-image-preview",
-    ) -> Image.Image:
-        """輸入一張來源圖 + prompt，回傳生成後的 PIL Image。
+    ) -> GenerationResult:
+        """輸入一張來源圖 + prompt，回傳 GenerationResult（圖片 + usage_metadata）。
 
         若 API call 超過 self.timeout_seconds 未回應，丟 TimeoutError。
         注意：底層 HTTP thread 無法強制終止，會在背景自然超時；
@@ -161,18 +199,22 @@ class GeminiClient:
                     f"來源尺寸 {source_image.size}。建議：稍後重試或換模型。"
                 ) from e
 
+        usage = getattr(response, "usage_metadata", None)
+
         # 檢查是否被安全過濾擋下（prompt_feedback.block_reason / candidate.finish_reason）
         feedback = getattr(response, "prompt_feedback", None)
         if feedback and getattr(feedback, "block_reason", None):
             raise SafetyBlockedError(
                 f"Prompt 被擋：{feedback.block_reason}。"
-                f"safety_ratings={getattr(feedback, 'safety_ratings', None)}"
+                f"safety_ratings={getattr(feedback, 'safety_ratings', None)}",
+                usage=usage,
             )
 
         if not response.candidates:
             raise SafetyBlockedError(
                 "回應無 candidates（通常為安全過濾）。"
-                f"prompt_feedback={feedback}"
+                f"prompt_feedback={feedback}",
+                usage=usage,
             )
 
         # 解析回應中的圖片 part
@@ -183,14 +225,21 @@ class GeminiClient:
             if not parts:
                 raise SafetyBlockedError(
                     f"Candidate 無內容。finish_reason={finish_reason}，"
-                    f"safety_ratings={getattr(cand, 'safety_ratings', None)}"
+                    f"safety_ratings={getattr(cand, 'safety_ratings', None)}",
+                    usage=usage,
                 )
             for part in parts:
                 inline = getattr(part, "inline_data", None)
                 if inline and inline.data:
-                    return Image.open(io.BytesIO(inline.data))
+                    return GenerationResult(
+                        image=Image.open(io.BytesIO(inline.data)),
+                        usage=usage,
+                    )
 
-        raise RuntimeError("Gemini 回應中沒有圖片資料。完整回應：" + str(response))
+        raise SafetyBlockedError(
+            "Gemini 回應中沒有圖片資料。完整回應：" + str(response),
+            usage=usage,
+        )
 
 
 # ---- 輸出與壓縮 ----

@@ -11,8 +11,9 @@
 ```
 bananaBatch/
 ├── app.py              # Gradio UI 入口（Phase 1）
-├── core.py             # 核心模組：對照表、Gemini client、webp 壓縮
+├── core.py             # 核心模組：對照表、Gemini client、webp 壓縮、費用估算
 ├── prompts.py          # Prompt 模板（6 步驟圖像重構指令）
+├── PRICE.md            # 計費方式說明（單價、token、失敗處理）
 ├── requirements.txt
 ├── test_auth.py        # 金鑰驗證腳本（獨立執行）
 ├── test_generate.py    # 單張生成驗證
@@ -28,11 +29,14 @@ bananaBatch/
 
 | 元件 | 位置 | 職責 |
 |---|---|---|
-| `GameMapping` | core.py:39 | 檔名 ↔ GAME_NAME 字典（`from_xlsx` / `from_csv` / `lookup`） |
-| `GeminiClient` | core.py:97 | Gemini API 包裝，只有 `generate_image(src, prompt, model)` |
-| `SafetyBlockedError` | core.py:93 | 被安全過濾擋下的例外（批次可 catch 跳過） |
-| `save_as_webp_cwebp` | core.py:192 | 輸出 webp，優先用系統 `cwebp`，沒有退回 Pillow |
-| `build_output_filename` | core.py:226 | `12259.png` → `12259.webp` |
+| `MODEL_PRICING` | core.py:44 | 三模型 per-1M-token 單價（Standard tier） |
+| `GenerationResult` | core.py:52 | `generate_image` 的回傳：`image` + `usage_metadata` |
+| `estimate_cost_usd` | core.py:59 | 依 `MODEL_PRICING` 把 usage 換算為 USD |
+| `GameMapping` | core.py:74 | 檔名 ↔ GAME_NAME 字典（`from_xlsx` / `from_csv` / `lookup`） |
+| `SafetyBlockedError` | core.py:128 | 被安全過濾擋下的例外（攜帶 `usage`，批次可 catch 跳過） |
+| `GeminiClient` | core.py:140 | Gemini API 包裝，只有 `generate_image(src, prompt, model)` |
+| `save_as_webp_cwebp` | core.py:246 | 輸出 webp，優先用系統 `cwebp`，沒有退回 Pillow |
+| `build_output_filename` | core.py:285 | `12259.png` → `12259.webp` |
 | `DEFAULT_PROMPT` | prompts.py:7 | 6 步驟 prompt 模板，內含 `{GAME_NAME}` 佔位符 |
 | `render_prompt` | prompts.py:50 | 把 `{GAME_NAME}` 替換成實際遊戲名 |
 
@@ -40,18 +44,19 @@ bananaBatch/
 
 ## 處理流程（Pipeline）
 
-依 `app.py:72 generate()` 追：
+依 `app.py:97 generate()` 追：
 
 ```
 ① 載入對照表  GameMapping.from_xlsx/csv        → {檔名: GAME_NAME}
 ② 上傳圖      _mapping.lookup(filename)        → 自動填入 GAME_NAME
 ③ 組 prompt   render_prompt(template, name)    → 取代 {GAME_NAME}
 ④ API 呼叫    GeminiClient.generate_image(img, prompt, model)
-                ├─ PIL → PNG bytes (core.py:134)
+                ├─ PIL → PNG bytes
                 ├─ types.Part.from_bytes + prompt
-                ├─ ThreadPoolExecutor 包 120 秒 timeout (core.py:149)
+                ├─ ThreadPoolExecutor 包 120 秒 timeout (core.py:192)
                 ├─ 檢查 prompt_feedback.block_reason
-                └─ 從 candidates[].content.parts[].inline_data.data 取圖
+                ├─ 從 candidates[].content.parts[].inline_data.data 取圖
+                └─ 回傳 GenerationResult(image, usage) — usage 用於費用估算
 ⑤ 輸出        save_as_webp_cwebp(img, path, quality)
                 ├─ 先存 PNG 暫存
                 ├─ subprocess cwebp -q N -m 6
@@ -61,10 +66,11 @@ bananaBatch/
 
 ### 關鍵設計決策
 
-- **延遲 import `google.genai`**（core.py:109）：UI 啟動快。
-- **ThreadPoolExecutor 包 timeout**（core.py:149-157）：SDK 無原生 timeout 參數，用 future 強制拋 `TimeoutError`，避免批次被單張卡死。
-- **三個模型選項**（core.py:30-34）：Flash 3.1（便宜快，預設）、Pro 3（品質最高）、Flash 2.5（舊版，免費層可用）。
-- **GeminiClient 單例**（app.py:65 `get_client()`）：避免每次生成重建 client。
+- **延遲 import `google.genai`**（core.py:152）：UI 啟動快。
+- **ThreadPoolExecutor 包 timeout**（core.py:192-200）：SDK 無原生 timeout 參數，用 future 強制拋 `TimeoutError`，避免批次被單張卡死。
+- **三個模型選項**（core.py:35-39）：Flash 3.1（便宜快，預設）、Pro 3（品質最高）、Flash 2.5（舊版，免費層可用）。
+- **GeminiClient 單例**（app.py `get_client()`）：避免每次生成重建 client。
+- **UI 費用估算**（core.py:44-65、app.py:75）：抓 `response.usage_metadata` 乘 `MODEL_PRICING` 換算 USD，UI 右欄顯示本次金額。失敗時若 `SafetyBlockedError` 攜帶 usage 也照樣估並加 ⚠️。詳見 `PRICE.md`。
 
 ---
 
@@ -80,6 +86,29 @@ bananaBatch/
 | **STEP 4** | prompts.py:26 | 重構為 3:5 直式：保風格/角色、重畫背景（不能單純裁切）、底部同色系漸層（底 0% → 60% 處漸透明）、主角占上 2/3 |
 | **STEP 5** | prompts.py:35 | 加回新標題：白色粗體無襯線全大寫、**字高固定 ~8% 圖高**（批次統一）、寬超過 85% 自動斷行（不縮字）、置中、置於下 1/3 |
 | **STEP 6** | prompts.py:44 | 輸出 3:5 直式，無外框無圓角無浮水印 |
+
+---
+
+## 費用估算
+
+每次點「🚀 生成」後，UI 右欄會顯示本次的估算費用（USD）、使用模型、input / output / total tokens。
+
+**三模型單價**（Standard tier，USD per 1M tokens）：
+
+| 模型 | Input | Output |
+|---|---:|---:|
+| `gemini-3.1-flash-image-preview` | 0.50 | 60.00 |
+| `gemini-3-pro-image-preview` | 2.00 | 120.00 |
+| `gemini-2.5-flash-image` | 0.30 | 30.00 |
+
+> 資料來源：<https://ai.google.dev/gemini-api/docs/pricing>（2026-04-20 查）。Output 單價約是 Input 的 120 倍，實務上費用浮動幾乎都來自 Gemini 自己決定的輸出解析度。
+
+**失敗情境**：
+
+- `SafetyBlockedError`（安全過濾 / 回應無圖）：API 已回應，usage 存在 → 顯示 tokens 並加 ⚠️「可能已計 input token」
+- `TimeoutError`（120 秒未回應）或其他 Exception：無 usage → 顯示「無法估算」
+
+計算公式、每次費用不同的原因、失敗計費的不確定性說明，完整細節見 [`PRICE.md`](PRICE.md)。
 
 ---
 
