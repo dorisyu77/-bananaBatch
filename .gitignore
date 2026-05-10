@@ -33,3 +33,17 @@ flagged/
 
 # prompt 純文字備份（與 prompts.py DEFAULT_PROMPT 重複）
 prompt.text
+
+# 開發/測試腳本（交付給公司不需要）
+/test_*.py
+/fill_mapping.py
+/normalize_mapping.py
+
+# 範例素材與對照表（公司自行準備）
+/images/
+
+# 開發紀錄（內部會話與改進筆記）
+/docs/
+
+# Claude Code 本地設定（含 commands、settings.local.json、worktrees）
+/.claude/
