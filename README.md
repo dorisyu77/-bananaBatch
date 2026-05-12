@@ -15,9 +15,6 @@ bananaBatch/
 ├── prompts.py          # Prompt 模板（6 步驟圖像重構指令）
 ├── PRICE.md            # 計費方式說明（單價、token、失敗處理）
 ├── requirements.txt
-├── test_auth.py        # 金鑰驗證腳本（獨立執行）
-├── test_generate.py    # 單張生成驗證
-├── test_multi.py       # 多張連續生成驗證
 └── images/             # 範例來源圖 + 對照表 xlsx
 ```
 
@@ -112,21 +109,44 @@ bananaBatch/
 
 ---
 
+## 輸出位置
+
+每次點「🚀 開始批次」後，結果會寫入**啟動時所在目錄**底下的：
+
+```
+output/
+└── banana-batch-YYYYMMDD-HHMMSS/
+    ├── <stem1>.webp
+    ├── <stem2>.webp
+    └── ...
+output/banana-batch-YYYYMMDD-HHMMSS.zip   # 同名 zip，UI 下載鍵指向這份
+```
+
+對應 `app.py:309` 的 `out_dir = Path("output") / ...`（相對路徑），所以**請固定 `cd` 到專案根目錄再啟動**（見下方「安裝與啟動」），否則 `output/` 會建在當下的工作目錄，不會在專案內。
+
+資料夾不存在會自動建立（`app.py:310`，`mkdir(parents=True, exist_ok=True)`），對方第一次跑也不會錯。`output/` 已加入 `.gitignore`，不會被版控帶過去。
+
+---
+
 ## 環境需求
 
 - Python 3.10+
 - 系統指令（選用）：`cwebp`（`brew install webp`）— 沒裝會退回 Pillow 壓縮
-- Gemini API key
+- Gemini API key — 到 https://aistudio.google.com/apikey 申請（免費額度可用）
 
-### 環境變數
+### 第一次設定 API KEY
 
-於 `~/.config/gemini/.env` 或專案根目錄 `.env` 設定：
-
+```bash
+cp .env.example .env       # 從模板建你自己的 .env
+# 編輯 .env 把 GEMINI_API_KEY= 後面填入你申請到的 key
 ```
-GEMINI_API_KEY=AIza...
-```
 
-載入順序（core.py:25-26）：專案 `.env` → 使用者家目錄 `.env`（後者覆蓋前者）。
+`.env` 已被 `.gitignore` 排除，**不會被 commit 進 git**，可放心填入個人 key。
+
+### 進階：跨專案共用 key
+
+也可以把 key 放在 `~/.config/gemini/.env`（個人路徑），所有用到 Gemini 的專案都會自動讀到。
+載入順序（`core.py:25-26`）：專案 `.env` → 家目錄 `.env`（後者覆蓋前者）。
 
 ---
 

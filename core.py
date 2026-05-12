@@ -154,7 +154,12 @@ class GeminiClient:
         key = api_key or os.getenv("GEMINI_API_KEY")
         if not key:
             raise RuntimeError(
-                "找不到 GEMINI_API_KEY。請在 ~/.config/gemini/.env 或專案 .env 設定。"
+                "找不到 GEMINI_API_KEY。\n"
+                "  第一次使用?\n"
+                "    1. 複製 .env.example 成 .env\n"
+                "    2. 到 https://aistudio.google.com/apikey 申請 key\n"
+                "    3. 把 key 貼進 .env 的 GEMINI_API_KEY= 後面\n"
+                "  進階:也可以放在 ~/.config/gemini/.env(個人路徑,跨專案共用)"
             )
         self.client = genai.Client(api_key=key)
         self.timeout_seconds = timeout_seconds

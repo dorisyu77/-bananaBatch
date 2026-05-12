@@ -11,6 +11,7 @@ env/
 # 環境變數與金鑰
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 
